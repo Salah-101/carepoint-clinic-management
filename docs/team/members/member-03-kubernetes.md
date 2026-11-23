@@ -2,6 +2,7 @@
 
 > **Branch:** `feature/stage-3-kubernetes`  |  **Main folder:** `stage-3-kubernetes/`  |  **Course:** CET 322 "One Service, Four Ways"
 > This file is your complete execution guide. Read it from top to bottom. It does not claim that any work is done: everything starts as `Pending Execution`.
+> **Revision note:** this version adds the facts from the Stage 2 (Docker) README and a few integration clarifications. The PDF requirements, your scope and your deliverables are unchanged. Anything marked "optional" is not required.
 
 ## Status words used in this documentation
 
@@ -30,6 +31,25 @@ Facts about the application you need (checked in the code):
 - The first administrator is created with `python seed_admin.py`. Public registration creates **patients** only; doctors are created by an administrator.
 - The login session is a signed cookie, so **every copy of the application must use the same `SECRET_KEY`** (otherwise users are logged out when requests reach another copy).
 - No application code is changed in any stage. Use **synthetic data only** (PDF Sections 4 and 9).
+
+## Stage 2 hand-off facts (from `stage-2-docker/README.md`)
+
+These facts come from Member 2's documentation. Treat every value as **reported by Member 2**, not independently verified, unless the last column says it was also checked in the repository.
+
+| Item | Value | Basis |
+|---|---|---|
+| Image name and tag | `clinic-app:v1` | Stage 2 README + `k8s/deployment.yaml` (same name) |
+| How it was built | the existing root `Dockerfile`, unchanged (`python:3.12-slim`); `docker build -t clinic-app:v1 .` from the repository root | Stage 2 README + `Dockerfile` in the repository |
+| Reported size and ID | `266MB` disk usage, `63.7MB` content size, ID `1c8c5cf35869` (a rebuild may give a different ID) | Stage 2 README only |
+| Port and startup | port `8000`; `gunicorn --bind 0.0.0.0:8000 run:app` | Stage 2 README + `Dockerfile` + `run.py` |
+| Environment variables | `SECRET_KEY`, `DATABASE_URL`, `SESSION_COOKIE_SECURE=false` (plus `ADMIN_EMAIL` / `ADMIN_PASSWORD` once, for `seed_admin.py`) | Stage 2 README + `config.py` |
+| Database in Stage 2 | image `mysql:8.0`; database `carepoint`; user `carepoint_user`; host in `DATABASE_URL` = the container name `carepoint-mysql`; MySQL variables `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` supplied from an env file; port 3306 not published to the host | Stage 2 README |
+| Persistence in Stage 2 | Docker **volume** `carepoint-mysql-data` mounted at `/var/lib/mysql`. This is a Docker concept; the Kubernetes counterpart is a PersistentVolumeClaim (optional in Stage 3, see Prerequisites) | Stage 2 README |
+| Image content | `.dockerignore` keeps `.env`, `.env.*`, `venv/`, `.git`, `docs/`, `application/` and the stage folders out of the image | Stage 2 README (Section 5) |
+| Schema migration | `flask --app run.py db upgrade`, then `db current`; reported head `b7ccfe31a1ae` | Stage 2 README + the file `migrations/versions/b7ccfe31a1ae_*.py` exists |
+| Readiness endpoint | `GET /auth/login` returns `200` without querying the database | Stage 2 README + code (`login()` only renders the page on GET) |
+| Administrator e-mail | use an ordinary domain such as `.com`. Member 2 found that the login form rejects `.test` domains | Stage 2 README. `seed_admin.py` does not validate the address, so an admin created with a `.test` address may be unable to log in (`LoginForm` uses `Email()`) |
+| Reported idle memory | application ≈ `47 MiB`, MySQL ≈ `371 MiB` | Stage 2 README. Stage 2 environment: Docker Engine inside a VM (RHEL 10.1 on VMware, 2 vCPU, 3.3 GB). A 1.6 GiB VM was too small |
 
 ## Repository map (checked against the real repository)
 
@@ -95,9 +115,21 @@ Where your responsibility ends: when your Pull Request is merged and Member 5 ha
 - You have done **Branch -> Update from main**.
 - minikube and kubectl installed; a container or VM driver for minikube (Docker, or VirtualBox); enough CPU and RAM. **If your computer cannot run minikube, tell the coordinator immediately** so a laboratory machine can be requested (PDF Section 3 and Week 9). Only if no cluster can run at all, use the fallback.
 - **Cluster setup (`minikube start`) can start immediately.** To test the application you need from **Member 2**: the working image `clinic-app:v1`, the environment-variable list and port 8000. Until then you can prepare manifests.
-- Image convention: `clinic-app:v1` (already in `k8s/deployment.yaml`; status `Verified`). Get the image onto your machine by building it from `main` with Member 2's command (`docker build -t clinic-app:v1 .`), then load it into minikube (Step 3).
-- **Database for Stage 3 - `Pending Decision`:** the PDF requires two communicating components but does not say where MySQL lives in Stage 3. **Default plan (use it unless the coordinator decides otherwise):** run MySQL in the cluster as a second Deployment with its own Service named `carepoint-mysql`. Everything below follows that default. If the coordinator chooses another approach, only Step 4 and the `DATABASE_URL` change.
+- Image convention: `clinic-app:v1` (already in `k8s/deployment.yaml`; status `Verified`; Member 2's README confirms the same name and tag). Get the image onto your machine by building it from `main` with Member 2's command (`docker build -t clinic-app:v1 .`), then load it into minikube (Step 3). Alternative: if Member 2 gives you an archive made with `docker save clinic-app:v1 -o clinic-app-v1.tar` (an option described in Member 2's README), run `docker load -i clinic-app-v1.tar` instead of building; never commit the archive. You do not modify the image or the `Dockerfile` (the only other image is `clinic-app:v2` in Measure 6).
+- **Database for Stage 3 - `Pending Decision`:** the PDF requires two communicating components but does not say where MySQL lives in Stage 3. **Default plan (use it unless the coordinator decides otherwise):** run MySQL in the cluster as a second Deployment with its own Service named `carepoint-mysql`. Everything below follows that default (`carepoint-mysql` is also the name Member 2 used for the database container, so `DATABASE_URL` keeps the same shape). If the coordinator chooses another approach, only Step 4 and the `DATABASE_URL` change.
+- **Database persistence (optional):** the PDF does not require persistent storage for the database in Stage 3. Member 2's Docker volume `carepoint-mysql-data` has a Kubernetes counterpart, a PersistentVolumeClaim, which you may add (see Step 4). **If you do not add one, deleting the MySQL Pod resets the database** (the tables and the administrator must be created again with Step 6). The teaching assistant selects the Pod for the self-healing test (PDF Section 10.3), so practise with an application Pod and know what happens if the MySQL Pod is chosen.
 - **Others depend on you:** Member 5 reuses your cluster, your manifests and your `kubectl` experience for Stage 4. The PDF asks the TA to confirm in Week 11 that the cluster can reach the VM; tell Members 4 and 5 which minikube driver you use as soon as you start it.
+
+### What you receive from Member 2, and what you verify yourself
+
+| Topic | You receive (documented in `stage-2-docker/README.md`) | You verify yourself |
+|---|---|---|
+| The image | name `clinic-app:v1` and, if provided, a `.tar` archive | `docker images clinic-app:v1` (Step 2) |
+| Port and environment variables | port `8000`; `SECRET_KEY`, `DATABASE_URL`, `SESSION_COOKIE_SECURE` | the Pods start with the values from the Secret (Steps 4-5) |
+| Schema and administrator | the `db upgrade`, `db current` and `seed_admin.py` commands | run them with `kubectl exec` (Step 6); `db current` should report `b7ccfe31a1ae (head)` |
+| Readiness | `GET /auth/login` returns `200` without the database | test it through the access method you chose (Step 7) |
+
+You can run `minikube start` and prepare the manifests while you wait for the image.
 
 ## 4. Step-by-step plan
 
@@ -109,9 +141,10 @@ minikube start
 minikube status
 kubectl get nodes
 ```
-Record versions (`minikube version`, `kubectl version --client`), the driver, and CPU/memory given to the cluster.
+Record versions (`minikube version`, `kubectl version --client`), the driver, and CPU/memory given to the cluster. Stage 2 saw MySQL use about 371 MiB when idle and a 1.6 GiB VM was too small, so give the cluster enough memory for MySQL plus up to four application Pods.
 
-**2. Check the image on your machine:** `docker images clinic-app:v1` (build it from `main` if missing, from a clean folder - see Member 2's security warning: never build with `.env` or `venv/` in the folder).
+**2. Check the image on your machine:** `docker images clinic-app:v1` (build it from `main` if missing, from a clean folder - see Member 2's security warning: never build with `.env` or `venv/` in the folder; or `docker load` the archive if Member 2 gave you one).
+Use the `.dockerignore` that is in `main` (after Branch -> Update from main). Before building, check that it is present (`ls -a`): it keeps `.env`, `.env.*`, `venv/`, `.git` and the documentation and stage folders out of the image (Member 2's README, Section 5). After building or loading you can repeat Member 2's quick check: `docker run --rm clinic-app:v1 ls -la /app` (there should be no `.env` and no `venv`).
 
 **3. Load the image into the cluster**
 ```bash
@@ -121,7 +154,10 @@ minikube image ls
 (The Deployment uses `imagePullPolicy: IfNotPresent`, so the image must already be inside minikube.)
 
 **4. Database in the cluster (default plan)**
-Create `stage-3-kubernetes/manifests/mysql.yaml` containing a Deployment named `carepoint-mysql` (image `mysql:8.0`, port 3306, environment from a Secret) and a ClusterIP Service named `carepoint-mysql` on port 3306. Data persistence for Stage 3 is not required by the PDF; add a PersistentVolumeClaim only if you want to.
+Create `stage-3-kubernetes/manifests/mysql.yaml` containing a Deployment named `carepoint-mysql` (image `mysql:8.0`, port 3306, environment from a Secret) and a ClusterIP Service named `carepoint-mysql` on port 3306. Data persistence for Stage 3 is not required by the PDF; add a PersistentVolumeClaim only if you want to (for example `carepoint-mysql-data` mounted at `/var/lib/mysql`, the Kubernetes counterpart of Member 2's Docker volume of the same name; check `kubectl get storageclass` and that `kubectl get pvc` shows `Bound`). Notes:
+- Use `replicas: 1` for MySQL.
+- **Labels:** the application Deployment and Service use `app: carepoint`. Do **not** give the MySQL Pod the same label, otherwise `carepoint-service` would send requests to the MySQL Pod and `-l app=carepoint` commands would mix both. Use a different label (proposed: `app: carepoint-mysql`).
+- MySQL variables come from the Secret `carepoint-mysql`, using the same names as Member 2: `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`. A placeholder-only template is in `stage-2-docker/config/carepoint.env.example` once Member 2's work is merged.
 Local env files (never committed; names starting with `.env.` are ignored by Git):
 ```text
 # stage-3-kubernetes/manifests/.env.mysql
@@ -142,6 +178,15 @@ kubectl apply -f stage-3-kubernetes/manifests/mysql.yaml
 kubectl get pods
 ```
 The Secret name `carepoint-env` is the one the existing Deployment already expects. **`SECRET_KEY` is one value in one Secret, so every replica uses the same key** (needed for logins to work across replicas).
+Also create `stage-3-kubernetes/manifests/secret.example.yaml` (placeholders only), as listed in the table in Section 5.
+
+**4b. Wait until MySQL is ready before the migrations (proposed commands)**
+A Pod can show `Running` before MySQL accepts connections, and the baseline has no readiness probe. Member 2's README (Section 8) also waits until MySQL reports ready before running the migrations:
+```bash
+kubectl rollout status deployment/carepoint-mysql
+kubectl logs deploy/carepoint-mysql
+```
+Repeat `kubectl logs` until MySQL reports that it is ready for connections.
 
 **5. Application Deployment (2 replicas) and Service**
 Copy `k8s/deployment.yaml` to `stage-3-kubernetes/manifests/deployment.yaml` and change **only** `replicas: 1` to `replicas: 2` (keep the name, labels, image and Secret reference). Copy `k8s/service.yaml` to `stage-3-kubernetes/manifests/service.yaml`. A `ClusterIP` Service cannot be opened from the host browser, so for Stage 3 either change your copy to `type: NodePort`, or keep `ClusterIP` and use port-forwarding. Write down which you chose.
@@ -154,13 +199,14 @@ kubectl get service carepoint-service
 ```
 Expected: deployment `2/2`, two Pods `Running`.
 
-**6. Create the tables and the first administrator** (this also proves the Pods reach the database)
+**6. Create the tables and the first administrator** (after Step 4b; this also proves the Pods reach the database)
 ```bash
 kubectl wait --for=condition=ready pod -l app=carepoint --timeout=120s
 kubectl exec deploy/carepoint -- flask --app run.py db upgrade
 kubectl exec deploy/carepoint -- flask --app run.py db current
 kubectl exec deploy/carepoint -- env ADMIN_EMAIL='<ADMIN_EMAIL>' ADMIN_PASSWORD='<AT_LEAST_12_CHARACTERS>' python seed_admin.py
 ```
+Use an ordinary domain for `<ADMIN_EMAIL>` (for example `.com`), not `.test`. `db current` should report `b7ccfe31a1ae (head)`, the value recorded by Member 2, which matches the file in `migrations/versions/`.
 
 **7. Open the application from the host**
 ```bash
@@ -176,6 +222,7 @@ kubectl delete pod <POD_NAME>
 kubectl get pods -l app=carepoint -w
 ```
 Show that a new Pod appears with a different name and a young age, and that the site still answers.
+*Optional (only if you added the PVC):* also delete the MySQL Pod and check that the data you created is still there and that login works.
 
 **9. Scaling demo (ONE command)**
 ```bash
@@ -197,7 +244,7 @@ What **you** must prepare for Stage 3: (a) the YAML files in `stage-3-kubernetes
 |---|---|---|
 | Application Deployment | `stage-3-kubernetes/manifests/deployment.yaml` | Copy of `k8s/deployment.yaml` with `replicas: 2` |
 | Application Service | `stage-3-kubernetes/manifests/service.yaml` | Copy of `k8s/service.yaml` (type decided in Step 5) |
-| MySQL Deployment + Service (default plan) | `stage-3-kubernetes/manifests/mysql.yaml` | No passwords inside; values come from the Secret |
+| MySQL Deployment + Service (default plan; optional PVC) | `stage-3-kubernetes/manifests/mysql.yaml` | No passwords inside; values come from the Secret; a label different from `app: carepoint` |
 | Secret **example** | `stage-3-kubernetes/manifests/secret.example.yaml` | Placeholders only; real Secrets are created with `--from-env-file` and never committed |
 | Local env files | `stage-3-kubernetes/manifests/.env.k8s`, `.env.mysql` | Local only, ignored by Git |
 | Exact commands | in your README | including the single scale command |
@@ -216,6 +263,7 @@ What **you** must prepare for Stage 3: (a) the YAML files in `stage-3-kubernetes
 | 6 | Self-healing | after deleting one Pod a new Pod appears; site keeps answering | Pending Execution |
 | 7 | Scaling | one command changes 2 to 4; four Pods `Running` | Pending Execution |
 | 8 | Cluster reaches the VM (PDF Section 10.2, confirm in Week 11) | with Members 4/5: a connection from a Pod to the VM's MySQL port succeeds - Member 5 runs this test, you provide the cluster | Pending Execution |
+| 9 (optional) | MySQL Pod deleted | only if you added the PVC: it is `Bound`, a new MySQL Pod appears, the data is still present and login works | Pending Execution |
 
 ## 7. Screenshots
 
@@ -233,6 +281,7 @@ Save in `stage-3-kubernetes/screenshots/`:
 | `09-scale-command.png` | The single `kubectl scale` command |
 | `10-four-pods-running.png` | Four Pods `Running` |
 | `11-measurement-evidence-NN.png` | Raw measurement output |
+| `12-mysql-pvc-persistence.png` (optional) | Only if you added the PVC: `kubectl get pvc` showing `Bound` and the data still present after the MySQL Pod was deleted |
 
 ## Screenshot rules
 
@@ -247,12 +296,12 @@ Save in `stage-3-kubernetes/screenshots/`:
 
 Fill in `stage-3-kubernetes/measurements/measurements-stage-3.md`. Stage 3 specifics:
 - "The service" = the application Pods **and** the MySQL Pod (default plan). Record each separately and the sum.
-- Measure 1: from `minikube stop` / a scaled-to-zero Deployment until `/auth/login` answers; say what was already running (cluster, database). If the cluster itself is measured, record it separately.
-- Measure 2: image size inside the cluster (`minikube image ls`) plus the cluster's disk (`minikube ssh -- df -h`); platform and application layers separately.
-- Measure 3: `minikube addons enable metrics-server`, wait a few minutes, then `kubectl top pods` after 2 minutes idle.
+- Measure 1: from `minikube stop` / a scaled-to-zero Deployment until `/auth/login` answers; say what was already running (cluster, database). If the cluster itself is measured, record it separately. For comparability with Stage 2 (which stopped both the application and MySQL, started them again and timed the first `200`), you can scale both Deployments to `0`, scale them back and time until `/auth/login` answers; state which method you used.
+- Measure 2: image size inside the cluster (`minikube image ls`) plus the cluster's disk (`minikube ssh -- df -h`); platform and application layers separately. Stage 2 reported the application image, the MySQL image and the volume separately; use a similar split and write down what is counted.
+- Measure 3: `minikube addons enable metrics-server`, wait a few minutes, then `kubectl top pods` after 2 minutes idle. Stage 2 counted the containers only (not the guest OS or the Docker daemon); say what you include.
 - Measure 4: `kubectl delete pod <POD_NAME>` (and, for the whole application, `kubectl scale deployment carepoint --replicas=0` then back to 2): record automatic recovery and seconds until the site answers.
-- Measure 5: `kubectl scale deployment carepoint --replicas=4` - record the one command, the time until four Pods are Ready, and the extra memory.
-- Measure 6: scratch change -> `docker build -t clinic-app:v2 .` -> `minikube image load clinic-app:v2` -> `kubectl set image deployment/carepoint carepoint=clinic-app:v2` -> `kubectl rollout status deployment/carepoint`; time and downtime. Do not commit the scratch change; restore `v1` afterwards.
+- Measure 5: `kubectl scale deployment carepoint --replicas=4` - record the one command, the time until four Pods are Ready, and the extra memory. Stage 2 started four new containers with four commands, whereas here you start from two running replicas; state this so the comparison is read correctly.
+- Measure 6: scratch change -> `docker build -t clinic-app:v2 .` -> `minikube image load clinic-app:v2` -> `kubectl set image deployment/carepoint carepoint=clinic-app:v2` -> `kubectl rollout status deployment/carepoint`; time and downtime. Do not commit the scratch change; restore `v1` afterwards. As in the common definition below, the change must be visible, and you must show that the new version is actually served (for example with `curl` and `grep`, or a browser screenshot), because a `200` from `/auth/login` does not distinguish v1 from v2.
 
 ## Measurements (same definitions in every stage)
 
@@ -329,7 +378,7 @@ Create `stage-3-kubernetes/README.md` (no placeholder exists). Required sections
 4. Menu **Branch -> Update from main**. This brings in the folders, the `.dockerignore`, and the documents the coordinator added to `main`. If GitHub Desktop reports conflicts, stop and message the coordinator.
 5. Confirm the **Current Branch** label still shows `feature/stage-3-kubernetes`.
 6. Work only in the files you own (see "Files you own"). Do not edit anything else.
-7. In the **Changes** tab review **every** file before committing. Never commit: `.env`, `.env.*`, passwords, tokens, keys, `venv/`, `__pycache__/`, VM disk files (`.vdi`, `.iso`), database dumps, or any file outside your folder. Screenshots must not show passwords.
+7. In the **Changes** tab review **every** file before committing. Never commit: `.env`, `.env.*`, passwords, tokens, keys, `venv/`, `__pycache__/`, VM disk files (`.vdi`, `.iso`), image archives (`.tar`), database dumps, or any file outside your folder. Screenshots must not show passwords.
 8. Write a clear message in **Summary** (examples are listed below) and press **Commit to feature/stage-3-kubernetes**.
 9. Press **Push origin**.
 10. Press **Create Pull Request** (or on github.com: *Pull requests -> New pull request*). Set **base = `main`**, **compare = `feature/stage-3-kubernetes`**.
@@ -343,7 +392,7 @@ Create `stage-3-kubernetes/README.md` (no placeholder exists). Required sections
 1. The cluster details: minikube version, **driver**, CPU/memory, and how to start it.
 2. Names to reuse: Deployment `carepoint` (label `app: carepoint`, container `carepoint`), Service `carepoint-service`, Secret `carepoint-env` (key names `SECRET_KEY`, `DATABASE_URL`, `SESSION_COOKIE_SECURE` - never values), image `clinic-app:v1`, and how the image was loaded.
 3. How you expose the application to the host browser.
-4. Your `deployment.yaml` and `service.yaml` in `stage-3-kubernetes/manifests/` (Member 5 copies them into Stage 4).
+4. Your `deployment.yaml` and `service.yaml` in `stage-3-kubernetes/manifests/` (Member 5 copies them into Stage 4). Note: `mysql.yaml` is for Stage 3 only; in Stage 4 the database runs on the virtual machine, so the host in `DATABASE_URL` becomes the VM's IP address.
 
 **To the coordinator:** Pull Request **before the Week 11 checkpoint** (if Checkpoint 2 is missed, the PDF says to agree a same-day recovery plan, because Stage 4 depends on it), your video clip, and your hours.
 
@@ -370,6 +419,11 @@ Create `stage-3-kubernetes/README.md` (no placeholder exists). Required sections
 - `ClusterIP` Service is not reachable from the host (use NodePort or port-forward).
 - Low memory makes minikube fail: ask early for a laboratory machine.
 - Committing a real Secret or `.env.*` file.
+- Giving the MySQL Pod the label `app: carepoint`: the application Service would send requests to MySQL.
+- Running `db upgrade` before MySQL is ready (Step 4b).
+- An administrator e-mail with a `.test` domain: it is created, but login rejects it.
+- If you add a PVC: an old PVC holding data created with different passwords (MySQL ignores the new `MYSQL_*` values); delete the PVC only in your test environment.
+- Too little minikube memory (MySQL used about 371 MiB in Stage 2).
 - Editing the root `k8s/` files instead of copies.
 
 **Do not modify:** application source, root `k8s/`, `Dockerfile`, `compose.yaml`, `.dockerignore`, other stage folders, `docs/`, `application/`, root `README.md`.
