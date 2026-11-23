@@ -44,7 +44,7 @@ These facts come from Member 2's documentation. Treat every value as **reported 
 | Port and startup | port `8000`; `gunicorn --bind 0.0.0.0:8000 run:app` | Stage 2 README + `Dockerfile` + `run.py` |
 | Environment variables | `SECRET_KEY`, `DATABASE_URL`, `SESSION_COOKIE_SECURE=false` (plus `ADMIN_EMAIL` / `ADMIN_PASSWORD` once, for `seed_admin.py`) | Stage 2 README + `config.py` |
 | Database in Stage 2 | image `mysql:8.0`; database `carepoint`; user `carepoint_user`; host in `DATABASE_URL` = the container name `carepoint-mysql`; MySQL variables `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` supplied from an env file; port 3306 not published to the host | Stage 2 README |
-| Persistence in Stage 2 | Docker **volume** `carepoint-mysql-data` mounted at `/var/lib/mysql`. This is a Docker concept; the Kubernetes counterpart is a PersistentVolumeClaim (optional in Stage 3, see Prerequisites) | Stage 2 README |
+| Persistence in Stage 2 | Docker **volume** `carepoint-mysql-data` mounted at `/var/lib/mysql`. This is a Docker concept; the Kubernetes counterpart is a PersistentVolumeClaim (strongly recommended in Stage 3, see Prerequisites) | Stage 2 README |
 | Image content | `.dockerignore` keeps `.env`, `.env.*`, `venv/`, `.git`, `docs/`, `application/` and the stage folders out of the image | Stage 2 README (Section 5) |
 | Schema migration | `flask --app run.py db upgrade`, then `db current`; reported head `b7ccfe31a1ae` | Stage 2 README + the file `migrations/versions/b7ccfe31a1ae_*.py` exists |
 | Readiness endpoint | `GET /auth/login` returns `200` without querying the database | Stage 2 README + code (`login()` only renders the page on GET) |
@@ -117,7 +117,10 @@ Where your responsibility ends: when your Pull Request is merged and Member 5 ha
 - **Cluster setup (`minikube start`) can start immediately.** To test the application you need from **Member 2**: the working image `clinic-app:v1`, the environment-variable list and port 8000. Until then you can prepare manifests.
 - Image convention: `clinic-app:v1` (already in `k8s/deployment.yaml`; status `Verified`; Member 2's README confirms the same name and tag). Get the image onto your machine by building it from `main` with Member 2's command (`docker build -t clinic-app:v1 .`), then load it into minikube (Step 3). Alternative: if Member 2 gives you an archive made with `docker save clinic-app:v1 -o clinic-app-v1.tar` (an option described in Member 2's README), run `docker load -i clinic-app-v1.tar` instead of building; never commit the archive. You do not modify the image or the `Dockerfile` (the only other image is `clinic-app:v2` in Measure 6).
 - **Database for Stage 3 - `Pending Decision`:** the PDF requires two communicating components but does not say where MySQL lives in Stage 3. **Default plan (use it unless the coordinator decides otherwise):** run MySQL in the cluster as a second Deployment with its own Service named `carepoint-mysql`. Everything below follows that default (`carepoint-mysql` is also the name Member 2 used for the database container, so `DATABASE_URL` keeps the same shape). If the coordinator chooses another approach, only Step 4 and the `DATABASE_URL` change.
-- **Database persistence (optional):** the PDF does not require persistent storage for the database in Stage 3. Member 2's Docker volume `carepoint-mysql-data` has a Kubernetes counterpart, a PersistentVolumeClaim, which you may add (see Step 4). **If you do not add one, deleting the MySQL Pod resets the database** (the tables and the administrator must be created again with Step 6). The teaching assistant selects the Pod for the self-healing test (PDF Section 10.3), so practise with an application Pod and know what happens if the MySQL Pod is chosen.
+- **Database persistence - strongly recommended (use a PVC):** the PDF's Stage 3 text does not list a PersistentVolumeClaim (PVC) or database persistence as a requirement, so a PVC is **not** an explicit PDF requirement. It is a strong engineering recommendation for this implementation, and this guide assumes you use it. The reason: the teaching assistant selects the Pod for the self-healing test without warning (PDF Section 10.3), so the TA may delete an **application Pod** or the **MySQL Pod**, and PDF Section 7.1 expects the service to keep responding "with its data intact". Keep two ideas apart:
+  - **Self-healing:** Kubernetes recreates a deleted Pod (the Deployment's ReplicaSet does this). It does not by itself protect any data.
+  - **Data persistence:** the database files survive independently of the Pod's lifecycle. If MySQL writes only to its container filesystem, a replacement MySQL Pod can start with an empty database. With a PVC mounted at `/var/lib/mysql`, the replacement Pod mounts the same storage and the existing data is still there. This is the Kubernetes counterpart of Member 2's Docker volume `carepoint-mysql-data`.
+  A PVC does not remove the short downtime while the MySQL Pod is replaced. After deleting the MySQL Pod, wait until the new Pod is `Running` and MySQL reports it is ready (Step 4b) before you test the database connection and the login again.
 - **Others depend on you:** Member 5 reuses your cluster, your manifests and your `kubectl` experience for Stage 4. The PDF asks the TA to confirm in Week 11 that the cluster can reach the VM; tell Members 4 and 5 which minikube driver you use as soon as you start it.
 
 ### What you receive from Member 2, and what you verify yourself
@@ -154,8 +157,9 @@ minikube image ls
 (The Deployment uses `imagePullPolicy: IfNotPresent`, so the image must already be inside minikube.)
 
 **4. Database in the cluster (default plan)**
-Create `stage-3-kubernetes/manifests/mysql.yaml` containing a Deployment named `carepoint-mysql` (image `mysql:8.0`, port 3306, environment from a Secret) and a ClusterIP Service named `carepoint-mysql` on port 3306. Data persistence for Stage 3 is not required by the PDF; add a PersistentVolumeClaim only if you want to (for example `carepoint-mysql-data` mounted at `/var/lib/mysql`, the Kubernetes counterpart of Member 2's Docker volume of the same name; check `kubectl get storageclass` and that `kubectl get pvc` shows `Bound`). Notes:
+Create `stage-3-kubernetes/manifests/mysql.yaml` containing a Deployment named `carepoint-mysql` (image `mysql:8.0`, port 3306, environment from a Secret) and a ClusterIP Service named `carepoint-mysql` on port 3306. and a PersistentVolumeClaim (proposed name `carepoint-mysql-data`, the same name as Member 2's Docker volume) mounted in the MySQL container at `/var/lib/mysql`. The PVC is a strong engineering recommendation rather than a PDF requirement; see "Database persistence" in Section 3 for the reason. Notes:
 - Use `replicas: 1` for MySQL.
+- **PVC:** check that a StorageClass exists (`kubectl get storageclass`) and that `kubectl get pvc` shows `Bound` before you rely on it. The size is your choice; record it in your README. In Docker the volume is created with `docker volume create`; in Kubernetes the PVC is a request that the cluster fulfils, and it lives independently of the Pod.
 - **Labels:** the application Deployment and Service use `app: carepoint`. Do **not** give the MySQL Pod the same label, otherwise `carepoint-service` would send requests to the MySQL Pod and `-l app=carepoint` commands would mix both. Use a different label (proposed: `app: carepoint-mysql`).
 - MySQL variables come from the Secret `carepoint-mysql`, using the same names as Member 2: `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`. A placeholder-only template is in `stage-2-docker/config/carepoint.env.example` once Member 2's work is merged.
 Local env files (never committed; names starting with `.env.` are ignored by Git):
@@ -215,14 +219,28 @@ kubectl port-forward service/carepoint-service 8000:8000   # if you kept Cluster
 ```
 Open the address in the host browser. Log in as the administrator, add a specialty and a doctor, register a synthetic patient and book an appointment. Log in several times (this checks that the shared `SECRET_KEY` works across the replicas).
 
-**8. Self-healing demo** (practise with **any** Pod - the TA chooses the Pod without warning, PDF Section 10.3)
+**8. Self-healing demo** (practise with **both** an application Pod **and** the MySQL Pod - the TA chooses the Pod without warning, PDF Section 10.3, and may delete either one)
+Keep the two ideas apart: *self-healing* means Kubernetes recreates the deleted Pod; *data persistence* means the PVC keeps the database data independently of the Pod. The PVC does not remove the short downtime while a Pod is being replaced.
+
+**8a. Delete an application Pod**
 ```bash
 kubectl get pods -l app=carepoint
 kubectl delete pod <POD_NAME>
 kubectl get pods -l app=carepoint -w
 ```
-Show that a new Pod appears with a different name and a young age, and that the site still answers.
-*Optional (only if you added the PVC):* also delete the MySQL Pod and check that the data you created is still there and that login works.
+Show that Kubernetes created a new Pod with a different name and a young age, and that the site still answers.
+
+**8b. Delete the MySQL Pod** (use the label you gave the MySQL Pod; `app=carepoint-mysql` is the proposed one)
+```bash
+kubectl get pods -l app=carepoint-mysql
+kubectl delete pod <MYSQL_POD_NAME>
+kubectl get pods -l app=carepoint-mysql -w
+kubectl get pvc
+```
+Show that Kubernetes created a new MySQL Pod (different name, young age) and that the PVC is still `Bound`. Then wait until the new Pod is `Running` and `kubectl logs deploy/carepoint-mysql` shows that MySQL is ready for connections (as in Step 4b). Until then database requests such as a login can fail, while a page that does not use the database (for example `GET /auth/login`) may still open. After MySQL is ready, verify:
+- the data you created in Step 7 (specialty, doctor, patient, appointment) is still present;
+- the application connects to MySQL and a login succeeds (the administrator and the synthetic patient).
+You do not need to repeat Step 6 (the tables and the administrator are in the persistent storage).
 
 **9. Scaling demo (ONE command)**
 ```bash
@@ -244,14 +262,14 @@ What **you** must prepare for Stage 3: (a) the YAML files in `stage-3-kubernetes
 |---|---|---|
 | Application Deployment | `stage-3-kubernetes/manifests/deployment.yaml` | Copy of `k8s/deployment.yaml` with `replicas: 2` |
 | Application Service | `stage-3-kubernetes/manifests/service.yaml` | Copy of `k8s/service.yaml` (type decided in Step 5) |
-| MySQL Deployment + Service (default plan; optional PVC) | `stage-3-kubernetes/manifests/mysql.yaml` | No passwords inside; values come from the Secret; a label different from `app: carepoint` |
+| MySQL Deployment + Service + PVC (default plan) | `stage-3-kubernetes/manifests/mysql.yaml` | No passwords inside; values come from the Secret; a label different from `app: carepoint` |
 | Secret **example** | `stage-3-kubernetes/manifests/secret.example.yaml` | Placeholders only; real Secrets are created with `--from-env-file` and never committed |
 | Local env files | `stage-3-kubernetes/manifests/.env.k8s`, `.env.mysql` | Local only, ignored by Git |
 | Exact commands | in your README | including the single scale command |
 
 ## 6. Tests and checkpoint
 
-**Professor's Week 11 checkpoint (PDF Table 10) - Checkpoint 2:** *two replicas are Running behind a Service, and a deleted Pod is replaced.* The TA asks one member: **"What replaced the deleted Pod?"** (the Deployment's ReplicaSet notices fewer Pods than desired and creates a new one) and **"What does the Service do?"** (gives the Pods one stable address and spreads requests across them).
+**Professor's Week 11 checkpoint (PDF Table 10) - Checkpoint 2:** *two replicas are Running behind a Service, and a deleted Pod is replaced.* The TA asks one member: **"What replaced the deleted Pod?"** (the Deployment's ReplicaSet notices fewer Pods than desired and creates a new one) and **"What does the Service do?"** (gives the Pods one stable address and spreads requests across them). The TA selects the Pod and may choose an application Pod or the MySQL Pod. The checkpoint criterion itself is that the deleted Pod is replaced; the PVC is what lets the service keep its data when the MySQL Pod is the one deleted.
 
 | # | Test | Pass condition | Status at start |
 |---|---|---|---|
@@ -260,10 +278,10 @@ What **you** must prepare for Stage 3: (a) the YAML files in `stage-3-kubernetes
 | 3 | Pods | two application Pods `Running` | Pending Execution |
 | 4 | Service | exists; its endpoints list the Pods (`kubectl get endpoints carepoint-service`) | Pending Execution |
 | 5 | Host browser | page opens; login works with synthetic data | Pending Execution |
-| 6 | Self-healing | after deleting one Pod a new Pod appears; site keeps answering | Pending Execution |
+| 6 | Self-healing (application Pod) | after deleting one application Pod a new Pod appears; site keeps answering | Pending Execution |
 | 7 | Scaling | one command changes 2 to 4; four Pods `Running` | Pending Execution |
 | 8 | Cluster reaches the VM (PDF Section 10.2, confirm in Week 11) | with Members 4/5: a connection from a Pod to the VM's MySQL port succeeds - Member 5 runs this test, you provide the cluster | Pending Execution |
-| 9 (optional) | MySQL Pod deleted | only if you added the PVC: it is `Bound`, a new MySQL Pod appears, the data is still present and login works | Pending Execution |
+| 9 | Self-healing and data persistence (MySQL Pod) | a new MySQL Pod appears and becomes ready; the PVC is still `Bound`; the data you created is still present; the application connects to MySQL and login succeeds | Pending Execution |
 
 ## 7. Screenshots
 
@@ -281,7 +299,7 @@ Save in `stage-3-kubernetes/screenshots/`:
 | `09-scale-command.png` | The single `kubectl scale` command |
 | `10-four-pods-running.png` | Four Pods `Running` |
 | `11-measurement-evidence-NN.png` | Raw measurement output |
-| `12-mysql-pvc-persistence.png` (optional) | Only if you added the PVC: `kubectl get pvc` showing `Bound` and the data still present after the MySQL Pod was deleted |
+| `12-mysql-pvc-persistence.png` | `kubectl get pvc` showing `Bound`, the MySQL Pod before and after deletion (new name, young age), and the data and a successful login afterwards |
 
 ## Screenshot rules
 
@@ -332,9 +350,9 @@ Create `stage-3-kubernetes/README.md` (no placeholder exists). Required sections
 1. Purpose
 2. Environment (minikube, kubectl versions, driver, CPU/memory)
 3. How the image gets into the cluster
-4. Database approach for Stage 3 (default plan or the coordinator's decision)
+4. Database approach for Stage 3 (default plan or the coordinator's decision), including the PVC and why it is used
 5. Apply the manifests (exact commands) and how to reach the application
-6. Self-healing test (real output) and scaling test (real output)
+6. Self-healing test for an application Pod and for the MySQL Pod (real output) and scaling test (real output)
 7. Plain-language explanation of Deployment, ReplicaSet, Pod and Service
 8. Tests and results; screenshots (table *file -> what it proves*)
 9. Measurements summary
@@ -403,7 +421,7 @@ Create `stage-3-kubernetes/README.md` (no placeholder exists). Required sections
 - [ ] minikube cluster running; versions and driver recorded
 - [ ] Deployment with **2 replicas** and a Service; YAML files in `stage-3-kubernetes/manifests/`
 - [ ] Application opens in the host browser; login works across replicas
-- [ ] Self-healing demonstrated with real output and screenshots
+- [ ] Self-healing demonstrated with real output and screenshots, for an application Pod and for the MySQL Pod (data still present, login works)
 - [ ] Scaling 2 to 4 with **one command** demonstrated
 - [ ] No real secret committed (`secret.example.yaml` has placeholders only)
 - [ ] Screenshots saved, explained; measurements real or `Not applicable` + reason
@@ -422,7 +440,9 @@ Create `stage-3-kubernetes/README.md` (no placeholder exists). Required sections
 - Giving the MySQL Pod the label `app: carepoint`: the application Service would send requests to MySQL.
 - Running `db upgrade` before MySQL is ready (Step 4b).
 - An administrator e-mail with a `.test` domain: it is created, but login rejects it.
-- If you add a PVC: an old PVC holding data created with different passwords (MySQL ignores the new `MYSQL_*` values); delete the PVC only in your test environment.
+- No PVC for MySQL: after the MySQL Pod is deleted, the replacement Pod can start with an empty database (the Pod is recreated, but the data is not preserved).
+- Testing the database connection or the login before the replacement MySQL Pod is ready: a PVC does not remove the short downtime (Step 8b).
+- An old PVC holding data created with different passwords (MySQL ignores the new `MYSQL_*` values); delete the PVC only in your test environment.
 - Too little minikube memory (MySQL used about 371 MiB in Stage 2).
 - Editing the root `k8s/` files instead of copies.
 
@@ -434,7 +454,7 @@ Create `stage-3-kubernetes/README.md` (no placeholder exists). Required sections
 |---|---|---|
 | Stage 3: minikube cluster | Step 1, test 1 | `Pending Execution` |
 | Stage 3: Deployment with 2 replicas + Service | Steps 5-7, tests 2-5 | `Pending Execution` |
-| Stage 3: self-healing | Step 8, test 6 | `Pending Execution` |
+| Stage 3: self-healing | Step 8 (application Pod and MySQL Pod), tests 6 and 9 | `Pending Execution` |
 | Stage 3: scaling 2 to 4 with one command | Step 9, test 7 | `Pending Execution` |
 | Stage 3: YAML kept in the repository | Configs table | `Pending Execution` |
 | Stage 3 database location | Prerequisites (default plan) | `Pending Decision` |
