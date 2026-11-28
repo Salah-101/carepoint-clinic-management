@@ -149,13 +149,13 @@ See [measurements/measurements-stage-1.md](measurements/measurements-stage-1.md)
 - The Ubuntu desktop session runs in the guest and adds to the memory and disk numbers.
 - The VM copy of the project is not a Git repository.
 
-## 11. AI use declaration
+## ## 11. AI use declaration
 
-Claude (Anthropic) was used for step-by-step guidance, command suggestions, configuration templates, help reading screenshots and error messages, and drafting this README and the measurement file. I ran the commands myself in the VM, and the outputs and screenshots come from my own VM. `Pending Execution`: confirm and adjust this text so that it matches your real use.
+Tool: Claude (Anthropic), used in a chat conversation.
 
-## Open-source software and images used
+What I used it for: step-by-step guidance for this stage, the commands for the installation, the systemd, Nginx and environment files, reading my terminal screenshots and error messages, the measurement commands, and drafting this README and the measurements file.
 
-Ubuntu Server/Desktop 26.04.1 LTS, VMware Workstation (version `Pending Execution`), nginx 1.28.3, MySQL 8.4.13, Python 3.14.4, gunicorn 27.0.1, and the Python packages from `requirements.txt` (Flask 3.1.3, Flask-Migrate 4.1.0, Flask-SQLAlchemy 3.1.1, PyMySQL 1.2.3 and others).
+What I did and checked myself: I ran every command in my own VM, took all screenshots and measurements from my own VM, created the synthetic test data, and tested the application in the host browser. I corrected the instructions where they did not work (for example the first probe command and the memory measure) and only recorded values that I measured. I can explain the setup (VM, Nginx as reverse proxy, gunicorn, MySQL, systemd) and the measurements.
 
 ## 12. Status
 
