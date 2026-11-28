@@ -10,9 +10,10 @@
 |---|---|
 | Host computer (CPU / RAM / OS) | Intel Core i5-7300U @ 2.60 GHz (2 cores, 4 logical processors), 19.9 GB RAM (Task Manager), Windows 11 Home 23H2 (build 22631.6199) |
 | Resources given to the guest | 2 vCPU, 6208 MB RAM configured in VMware (5422 MB visible in the guest, `free -m`), 25 GB disk (`df -h /`), network adapter NAT |
-| Hypervisor | VMware Workstation Pro (version `Pending Execution`), NAT network (VMnet8), VM address 192.168.24.128; VM files in `D:\cloud-server-01` |
+| Hypervisor | VMware Workstation Pro 26H1u1 (version 26.0.1.25688693), NAT network (VMnet8), VM address 192.168.24.128; VM configuration `D:\Ubuntu 64-bit.vmx`, working directory (suspend and snapshot files) `D:\cloud-server-01` |
 | Operating system and version | Ubuntu 26.04.1 LTS (resolute) |
 | Relevant software versions | Python 3.14.4, nginx 1.28.3, MySQL 8.4.13, gunicorn 27.0.1 (1 worker, from `pip install -r requirements.txt`) |
+| Application version | `main`, Git commit `006dab95203461357d8f8269a91f4f7c014df66b` |
 | Date and who measured | 2026-11-27, Member 1 |
 | What "the service" includes | gunicorn (carepoint.service) + Nginx + MySQL, all on the same VM. The Ubuntu desktop session was also running in the guest. |
 
@@ -21,10 +22,10 @@
 | Measure | Average | Units |
 |---|---|---|
 | 1. Time to start the service | 1.02 | seconds |
-| 2. Disk space used | Application layer 84 MB project folder + 202 MB MySQL data; platform layer `Pending Execution` | MB / GB |
-| 3. Memory used when idle | `Pending Execution` (see notes: 631 MB measured right after start, not after 2 idle minutes) | MB |
+| 2. Disk space used | Application layer 84 MB project folder + 202 MB MySQL data; platform layer: `.vmdk` files on the host total 23.95 GB (see measure 2) | MB / GB |
+| 3. Memory used when idle | 627 (sum of RSS of mysqld, gunicorn and nginx) | MB |
 | 4. Behaviour when the application is stopped | Manual stop: no automatic restart, manual start about 1.09 s. Process killed (SIGKILL): automatic restart by systemd, outage about 0.41 s | observation + seconds |
-| 5. Effort to run four copies of the application | 6 command blocks, 2 new files, 0 edited files, about +306 MB memory, time `Pending Execution` | steps, minutes, MB |
+| 5. Effort to run four copies of the application | 6 command blocks, 2 new files, 0 edited files, 3 min 49 s (11:47:27 to 11:51:16), about +288 MB memory | steps, minutes, MB |
 | 6. Effort to release a new version (supplementary) | 2 steps, 1 file edited, release 0.42 s, downtime about 0.47 s | steps, minutes, seconds |
 
 ## Measurements
@@ -52,21 +53,22 @@
 | Run 3 | Not repeated: sizes are static |
 | Average | Not applicable (single measurement) |
 | Units | MB / GB |
-| Notes and observations | Application layer = project folder + venv + MySQL data (about 286 MB). The 14 GB in `df` is the whole guest system including the Ubuntu desktop and is not counted as the application. Platform layer (size of the `.vmdk` files on the host) is `Pending Execution`. |
+| Notes and observations | Application layer = project folder + venv + MySQL data (about 286 MB). The 14 GB in `df` is the whole guest system including the Ubuntu desktop and is not counted as the application. Platform layer (host, Windows search for `*.vmdk` on D:): `Ubuntu 64-bit.vmdk` 8.13 GB, `Ubuntu 64-bit-cl1.vmdk` 8.83 GB, `cloud-server-01\Ubuntu 64-bit-000002.vmdk` 6.99 GB, total 8.13 + 8.83 + 6.99 = 23.95 GB (file sizes as shown by File Explorer). The two `.lck` entries are lock folders created while the VM runs, not disk files. VMware Hard Disk (SCSI) settings show that the active disk file is `D:\cloud-server-01\Ubuntu 64-bit-000002.vmdk` (current size 7.4 GB, maximum 25 GB, space not preallocated), so the VM writes into this child file; the other two files are, judging by their names, its parent disks (clone and base). The parent chain was not confirmed in Snapshot Manager (`Pending Execution`), so 23.95 GB is an upper bound for this VM and 7.4 GB is the part that belongs only to it. |
 | Screenshot / evidence reference | terminal screenshot of the `du` and `df` commands |
 
 ### 3. Memory used when idle
 
 | Field | Value |
 |---|---|
-| Measurement method | `free -m` and `ps -C gunicorn,mysqld,nginx -o pid,rss,cmd` |
-| Run 1 | `Pending Execution` |
-| Run 2 | `Pending Execution` |
-| Run 3 | `Pending Execution` |
-| Average | `Pending Execution` |
+| Measurement method | `sudo systemctl restart mysql carepoint nginx`, then `sleep 120` with no requests, then `free -m` and `ps -C gunicorn,mysqld,nginx -o rss= | awk '{s+=$1} END {printf "%.0f MB
+", s/1024}'` (loop of 3 runs, 11:28 to 11:32) |
+| Run 1 | 626 MB (`free -m` used 3551 MB for the whole guest) |
+| Run 2 | 628 MB (guest used 3684 MB) |
+| Run 3 | 628 MB (guest used 4112 MB) |
+| Average | (626 + 628 + 628) / 3 = 627 MB |
 | Units | MB |
-| Notes and observations | The required condition (service idle for at least 2 minutes with no requests) was not met. For information only: right after starting the service the sum of RSS was 631 MB (mysqld about 515 MB, gunicorn about 102 MB in two processes, nginx about 14 MB). `free -m` showed 2959 to 3094 MB used in the whole guest, which includes the Ubuntu desktop. RSS may count shared memory more than once. |
-| Screenshot / evidence reference | terminal screenshot of `ps` output |
+| Notes and observations | The number is the sum of RSS of the three services (mysqld about 515 MB, gunicorn about 102 MB in two processes, nginx about 14 MB in an earlier `ps` listing), so it is the service memory only. `free -m` shows the whole guest including the Ubuntu desktop session and the page cache, so it is higher and not used as the service value. RSS may count shared memory more than once. The earlier 631 MB readings were taken right after a start without the 2-minute wait and are not counted. |
+| Screenshot / evidence reference | terminal screenshot of the three runs (`08-measurement-evidence-16.png`) |
 
 ### 4. Behaviour when the application is stopped
 
@@ -86,14 +88,14 @@
 
 | Field | Value |
 |---|---|
-| Measurement method | Template unit `/etc/systemd/system/carepoint@.service` (instance name = port), started `carepoint@8001` to `carepoint@8004`; new Nginx file `carepoint-4` with an `upstream` of the four ports; original site restored afterwards |
-| Run 1 | 6 command blocks (create unit, start four instances, create Nginx file and enable it, verify, measure memory, restore) |
-| Run 2 | Not repeated (effort measure) |
+| Measurement method | Template unit `/etc/systemd/system/carepoint@.service` (instance name = port), started `carepoint@8001` to `carepoint@8004`; new Nginx file `carepoint-4` with an `upstream` of the four ports; original site restored afterwards. Time taken with `date +%T` before the first block and after the memory check. |
+| Run 1 | Not timed: 6 command blocks, gunicorn memory with 4 instances 408 MB, 20 requests all 200 (6 / 5 / 5 / 4 per instance) |
+| Run 2 | Timed: start 11:47:27, end 11:51:16 = 3 min 49 s (about 3.8 min), 6 command blocks, gunicorn memory with 4 instances 390 MB, 20 requests all 200 (6 / 5 / 5 / 4 per instance) |
 | Run 3 | Not repeated (effort measure) |
-| Average | Not applicable |
+| Average | Not applicable. Values used: 6 steps, 2 new files and 0 edited files, 3 min 49 s (Run 2), memory 390 MB (Run 2) |
 | Units | steps, minutes, MB |
-| Notes and observations | 2 new files, 0 existing files edited. Verification: 20 requests all HTTP 200, spread over the instances as 6 / 5 / 5 / 4. gunicorn memory (RSS sum) with 4 instances: 408 MB; one instance was about 102 MB, so about +306 MB. All instances read the same `.env`, so they share the same `SECRET_KEY`. Time taken: `Pending Execution` (not timed). |
-| Screenshot / evidence reference | terminal screenshots of the verification and memory commands |
+| Notes and observations | One instance of gunicorn used about 102 MB (two processes), so four instances add about 390 - 102 = 288 MB (Run 1: 408 MB, about +306 MB). The time includes pasting the commands and the verification, but not the restore block. The `ln -s` line was sent twice in Run 2 and the second one answered "Already exists", which changed nothing. All instances read the same `.env`, so they share the same `SECRET_KEY`. |
+| Screenshot / evidence reference | `08-measurement-evidence-10.png` and `-11.png` (Run 1), `08-measurement-evidence-18.png` and `-19.png` (Run 2, timed) |
 
 ### 6. Effort to release a new version (supplementary, PDF Section 1)
 
