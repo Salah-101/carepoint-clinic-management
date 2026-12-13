@@ -10,4 +10,4 @@ spec:
     - protocol: TCP
       port: 8000
       targetPort: 8000
-      nodeport: 30415
+      nodePort: 30415
