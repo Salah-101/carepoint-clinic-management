@@ -1,0 +1,23 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: carepoint-hybrid
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: carepoint-hybrid
+  template:
+    metadata:
+      labels:
+        app: carepoint-hybrid
+    spec:
+      containers:
+        - name: carepoint
+          image: clinic-app:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: carepoint-hybrid-env
