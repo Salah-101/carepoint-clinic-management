@@ -18,3 +18,5 @@ env/
 
 # Logs
 *.log
+stage-3-kubernetes/manifests/.env.mysql
+stage-3-kubernetes/manifests/.env.k8s

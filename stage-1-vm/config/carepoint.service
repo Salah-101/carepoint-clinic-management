@@ -1,0 +1,12 @@
+[Unit]
+Description=CarePoint (gunicorn)
+After=network.target mysql.service
+
+[Service]
+User=<VM_USER>
+WorkingDirectory=/home/<VM_USER>/carepoint-clinic-management
+ExecStart=/home/<VM_USER>/carepoint-clinic-management/venv/bin/gunicorn --bind 127.0.0.1:8000 run:app
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

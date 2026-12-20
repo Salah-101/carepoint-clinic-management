@@ -1,0 +1,28 @@
+# Keep secrets, virtual environments and documentation out of the Docker image.
+# The Dockerfile uses "COPY . ." which copies everything that is NOT listed here.
+
+# Git data
+.git
+.gitignore
+.gitattributes
+
+# Secrets and local configuration - must never enter an image
+.env
+.env.*
+
+# Python virtual environments and caches
+venv/
+.venv/
+**/__pycache__
+**/*.pyc
+.pytest_cache/
+.DS_Store
+
+# Documentation, team files, screenshots and stage evidence are not needed in the image
+application/
+docs/
+measurements/
+stage-1-vm/
+stage-2-docker/
+stage-3-kubernetes/
+stage-4-hybrid/
