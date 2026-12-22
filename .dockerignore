@@ -26,3 +26,10 @@ stage-1-vm/
 stage-2-docker/
 stage-3-kubernetes/
 stage-4-hybrid/
+
+# Local manifest secrets and test-only assets
+**/secret.yaml
+**/secret.yml
+**/*.secret.yaml
+**/*.secret.yml
+tests/

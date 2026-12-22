@@ -20,3 +20,20 @@ env/
 *.log
 stage-3-kubernetes/manifests/.env.mysql
 stage-3-kubernetes/manifests/.env.k8s
+
+# Track placeholder templates, never real runtime credentials
+!.env.example
+*.vmdk
+*.vdi
+*.vhd
+*.ova
+*.vmsn
+*.vmem
+*.lck
+*.sqlite*
+.pytest_cache/
+# Local generated Kubernetes secrets
+secret.yaml
+secret.yml
+*.secret.yaml
+*.secret.yml

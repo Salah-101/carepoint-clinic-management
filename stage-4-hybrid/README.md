@@ -156,3 +156,7 @@ Gemini was used to guide troubleshooting (Docker group permissions, `minikube --
 - Pod-to-VM connectivity, migration check, live browser app, Pod deletion recovery, scaling `2 → 4 → 2`: `Verified`
 - Post-deletion browser data screenshot (`m5-09`), booking write test (`m5-07`), 3-run combined measurements, backup video clip, and Member 4 PR review: `Pending Execution`
 - Week 11 alternative approval: `Pending Decision`
+
+## Measurement update (21 December 2026)
+
+Member 4 completed three local VirtualBox measurements: 89.59 s cold VM to MySQL TCP readiness, 14.017 GiB host VM disk files and 1699.67 MiB idle guest RAM. See [updated Member 4 report](measurements/m4-vm-measurements.md). These are not measurements of the final VMware host. Member 5's combined/remaining results still require measurement.

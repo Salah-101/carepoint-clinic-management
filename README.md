@@ -1,152 +1,124 @@
 # CarePoint Clinic Management
 
-A beginner-friendly Flask clinic management project with separate patient, doctor, and administrator workflows. It demonstrates server-side authorization, SQLAlchemy models and migrations, form validation, appointment scheduling, patient intake, and appointment communication.
+**CET 322 Cloud Computing — One Service, Four Ways**
 
-> **Learning project:** This app is not a medical device or production-ready electronic health record. Do not use it to store real patient data. Keyword flags are simple text matches for human review, not clinical assessments or emergency monitoring.
+CarePoint is a teaching application for managing clinic workflows. Our cloud computing project deploys the same Flask web application in four different environments and documents operational differences using real measurements and screenshots.
 
-## Features
+> Educational demonstration only. Use synthetic data, not real patient records. CarePoint is not a medical product; its specialty suggestions and keyword flags are not diagnoses or emergency monitoring.
 
-- Public registration creates patient accounts only.
-- Login uses password hashes and database-backed role checks.
-- Patients can view their appointments, request a future appointment, and submit a care intake with symptoms and previous illness.
-- Intake can suggest a doctor when a patient selects a matching specialty. The suggestion is not a diagnosis or automatic assignment.
-- Patients and their assigned doctors can exchange messages on an appointment.
-- Authorized administrators can manage doctors and specialties, review appointments, and review communications.
-- Administrators can suspend or restore doctors. Suspension prevents login and new bookings while keeping the doctor's records and existing appointments.
-- Configured communication keywords flag a message for human review. A flag does not automatically penalize a user.
-- Appointment requests reject past dates and exact date/time conflicts for either the doctor or patient.
-- Database changes provide explicit success or failure feedback; failed commits are rolled back and logged.
-- Automated tests cover authentication, authorization, booking, communication, and administration.
+## Application overview
 
-## Requirements
+![CarePoint landing page](application/screanshots/Screenshot%202026-11-18%20at%206.23.21%E2%80%AFPM.png)
 
-- Windows with PowerShell (commands below are PowerShell examples)
-- Python 3.10 or newer
-- XAMPP with its MySQL service running
-- A MySQL database named `carepoint`
+![Administrator operations dashboard](stage-1-vm/screenshots/09-administrator-dashboard.png)
 
-## Setup
+| Role | Features |
+|---|---|
+| Patient | Register, sign in, manage profile, request appointments, submit intake and message assigned doctor |
+| Doctor | View assigned appointments and update appointment status |
+| Administrator | Manage doctors, specialties, patients, appointments and flagged communications |
 
-Open PowerShell in the project folder:
+The app uses Flask, Jinja, SQLAlchemy, Flask-Migrate/Alembic, PyMySQL, MySQL and Gunicorn. Authentication and authorization are enforced server-side; passwords are hashed. Tests use an independent SQLite database.
 
-```powershell
-cd "C:\path\to\clinic-management"
-py -m venv venv
-.\venv\Scripts\Activate.ps1
-Copy-Item .env.example .env
+## Four deployment architectures
+
+| Stage | Web application | Database | Access |
+|---|---|---|---|
+| 1: VM | Gunicorn + systemd on Ubuntu | MySQL on same VM | Nginx HTTP :80 |
+| 2: Docker | `clinic-app:v1` container | MySQL 8.0 container + named volume | Published :8000 |
+| 3: Kubernetes | Deployment with two Flask replicas | MySQL Deployment + 1 GiB PVC | NodePort Service |
+| 4: Hybrid | Deployment with two Flask replicas on minikube | MySQL 8.4.13 on external Ubuntu VM | NodePort or lab port-forward |
+
+![Hybrid architecture](stage-4-hybrid/screenshots/hybrid-architecture.png)
+
+## Team contributions
+
+| Responsibility | Work and artifacts |
+|---|---|
+| Coordinator / application baseline | Repository organization, application setup and documentation, overall integration and comparison |
+| Member 1 — VM | Ubuntu VM, MySQL, migration, Gunicorn/systemd, Nginx, host-browser access, functional/persistence checks, measurements |
+| Member 2 — Bilal Magdy Abdelmalk | Docker image, bridge network, MySQL volume, container launch, persistence measurements, image handoff |
+| Member 3 — Kubernetes | minikube, two replicas, MySQL PVC and Service, Pod recreation, scaling, rollout measurements |
+| Member 4 — Mahmoud Khateeb | Database VM network, MySQL bind/firewall/user access, remote DB checks; three local VM startup, disk and idle RAM readings |
+| Member 5 — Hybrid integration | Load image into minikube, external DB Secret, Deployment and NodePort, TCP and migration checks, browser demo, Pod recreation and scaling |
+
+See [team plan](docs/team/TEAM_WORK_PLAN.md) for role definitions and each stage README for actual evidence. Member 4's standalone VirtualBox test and Member 5's final VMware integration are separate environments.
+
+## Repository structure
+
+```text
+app/                     Flask app, templates and static assets
+migrations/              Database schema migrations
+tests/                   Automated application tests
+application/             Application guide and screenshots
+stage-1-vm/               VM setup, configs, evidence, measurements
+stage-2-docker/           Container setup and tests
+stage-3-kubernetes/       Kubernetes manifests, evidence and measurements
+stage-4-hybrid/           External DB VM and Kubernetes integration
+docs/team/                Team plan and member responsibilities
+measurements/             Consolidated comparison
+Dockerfile                Shared container image
+compose.yaml              Optional web-only local Compose setup
+.env.example              Placeholder settings
+```
+
+## Run locally (development)
+
+Prerequisites: Python 3.12 recommended, MySQL running, database `carepoint` and an authorized database user. Execute from repository root:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
+cp .env.example .env      # Windows: Copy-Item .env.example .env
 ```
 
-If PowerShell says script execution is disabled, use the venv's Python directly instead of activating it:
+Edit the local .env with a random SECRET_KEY and your MySQL URL. URL-encode special characters in database credentials.
 
-```powershell
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-Start **MySQL** in the XAMPP Control Panel. In phpMyAdmin, create a database named `carepoint`. The default connection in `.env.example` assumes `localhost:3306`, the `root` account, and no password. Edit `DATABASE_URL` in `.env` if your MySQL credentials, host, or port differ:
-
-```dotenv
-DATABASE_URL=mysql+pymysql://USERNAME:PASSWORD@HOST:PORT/DATABASE?charset=utf8mb4
-```
-
-URL-encode special characters in a username or password before putting them in the connection URL. Set a unique `SECRET_KEY` in `.env`. Never commit `.env` or put real credentials in source code.
-
-## Create or update the database schema
-
-With the project venv active and MySQL running:
-
-```powershell
+```bash
 flask --app run.py db upgrade
-```
-
-Or call Flask through the project venv explicitly:
-
-```powershell
-.\venv\Scripts\python.exe -m flask --app run.py db upgrade
-```
-
-When models change, generate and review a migration, then apply it:
-
-```powershell
-flask --app run.py db migrate -m "Describe the schema change"
-flask --app run.py db upgrade
-```
-
-Do not delete the database to update its schema. Migrations preserve existing data as the schema evolves.
-
-## Create the first administrator
-
-Admin accounts cannot be created through public registration. Add temporary bootstrap values to `.env` (use a unique password of at least 12 characters):
-
-```dotenv
-ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=replace-with-a-unique-password-of-12-or-more-characters
-```
-
-Run:
-
-```powershell
-python seed_admin.py
-```
-
-After the script reports that the administrator was created, remove `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`. Log in at `http://127.0.0.1:5000/auth/login`. Administrators create doctor accounts from the **Doctors** page; the initial doctor password is set during creation.
-
-## Run the application
-
-```powershell
+flask --app run.py db current
 python run.py
 ```
 
-Open `http://127.0.0.1:5000/`. Register a patient account, then log in. Use the bootstrap administrator account to create specialties and doctor accounts.
+The app opens at http://127.0.0.1:5000/. Seed the first administrator by setting ADMIN_EMAIL and ADMIN_PASSWORD (minimum 12 characters), running `python seed_admin.py`, then removing the bootstrap variables. Admins can create doctors and specialties; public registration creates patients only.
 
-## Run tests
-
-```powershell
+```bash
 python -m pytest -q
 ```
 
-Tests use a separate in-memory SQLite database; they do not modify the XAMPP MySQL database.
+## Deploy by stage
 
-## Main routes
+1. [Stage 1: VM](stage-1-vm/README.md) — install Ubuntu dependencies, configure MySQL, apply migrations, run Gunicorn as a systemd service and proxy with Nginx. VM descriptors are reference metadata; disk images are not included. Create/import your own VM disk before following the guide.
+2. [Stage 2: Docker](stage-2-docker/README.md) — build `docker build -t clinic-app:v1 .`, create the network and volume, prepare ignored env files, run MySQL then web, migrate and seed. Use the stage guide rather than the optional web-only root Compose file for the measured two-container setup.
+3. [Stage 3: Kubernetes](stage-3-kubernetes/README.md) — start minikube, build/load the same image, prepare Secrets from the example, apply MySQL/PVC, deployment and service, migrate and seed. Open the address returned by `minikube service carepoint-service --url`.
+4. [Stage 4: Hybrid](stage-4-hybrid/README.md) — configure MySQL on the external DB VM, allow the Kubernetes lab subnet only, inject the correct DB URL via an ignored Secret, deploy the app, verify connectivity and migration. Replace historical lab IPs with your own. Use `minikube service carepoint-hybrid-service --url` or a local port-forward.
 
-| Area | Routes |
-| --- | --- |
-| Public/authentication | `/`, `/auth/register`, `/auth/login`, `/auth/logout` |
-| Patient | `/patient/dashboard`, `/patient/profile`, `/patient/appointments/new`, `/communication/intake` |
-| Doctor | `/doctor/dashboard` |
-| Appointment chat | `/communication/appointments/<id>` |
-| Administrator | `/admin/dashboard`, `/admin/doctors`, `/admin/specialties`, `/admin/patients`, `/admin/appointments`, `/communication/admin` |
+## Measurements and results
 
-Protected actions use server-side role checks; hiding a link in the page is not considered authorization. Patient and doctor chat access is also restricted to the appointment participants. Administrator chat review is available to authorized admins.
+[Full six-measure comparison, scope and sources](measurements/final-comparison.md).
 
-## Project layout
+| Stage | Selected observed result |
+|---|---|
+| VM | 1.02 s app startup with MySQL and Nginx already running |
+| Docker | 11.83 s startup of both containers, 417.96 MiB idle container memory |
+| Kubernetes | 1.23 s to scale from 2 to 4 replicas, 17.49 s average automatic recovery |
+| Hybrid Member 4 | 89.59 s cold DB VM TCP readiness, 14.017 GiB host disk, 1699.67 MiB idle guest RAM |
+| Hybrid Member 5 | 3 s Pod recreation and 2 s scaling (single-run observations) |
 
-```text
-app/
-  auth/             Registration, login, logout, and role checks
-  admin/            Doctor, specialty, patient, and appointment administration
-  communication/    Intake, appointment chat, and admin review
-  doctor/           Doctor dashboard and assigned appointment actions
-  main/             Public landing page
-  patient/          Patient dashboard, profile, and appointment booking
-  models/           SQLAlchemy database models
-  templates/        Jinja pages organized by feature
-  static/            CSS and static assets
-migrations/          Alembic/Flask-Migrate schema history
-tests/               Automated tests using an isolated test database
-config.py            Environment-based settings
-run.py               Flask application entry point
-seed_admin.py        Out-of-band first administrator setup
-lesson2.text         Beginner step-by-step development lesson
-```
+These are different hosts, methods and measurement boundaries. Hybrid end-to-end startup, application idle memory, rollout timings and repeated recovery/scale tests remain pending. Verify database rows after Pod deletion before claiming persistence. Single-node minikube and one DB VM are not highly available.
 
-## Learning guide
+## Security and reproducibility
 
-See [lesson2.text](lesson2.text) for a beginner-friendly, step-by-step explanation of how to build a similar Flask project manually, including setup, database design, routes, authentication, validation, migrations, testing, and practice tasks.
+Do not commit .env files, real Kubernetes Secrets, database dumps, real patient data, private keys or VM disks. Use placeholder templates; rotate any credential exposed in prior evidence. Review all screenshots before public publication. The included screenshots document lab tests, not production deployment. The demo uses HTTP on a local network. Follow the stage-specific instructions, not historical addresses or obsolete example values.
 
-## Safety and limitations
+## Attribution
 
-- This learning application has not been assessed for medical, privacy, or regulatory compliance. Do not use real patient data or deploy it for clinical care without a qualified security, privacy, legal, and clinical review.
-- The specialty suggestion is a simple directory lookup—not symptom diagnosis, medical triage, or an automated referral.
-- Keyword-based flags can produce false positives and false negatives. Administrators must review them; the app does not provide emergency response or automatic account discipline.
-- Use HTTPS, a secure production secret, least-privilege database credentials, backups, and a production-grade deployment server before any real deployment.
+The upstream CarePoint application is distributed under the [MIT License](LICENSE), copyright 2026 cypressworld. The student team reused the source for a cloud computing deployment study. The original upstream repository URL is not confirmed in supplied records. The team's repository is identified in the supplied Git configuration as `Salah-101/carepoint-clinic-management`.
+
+## Documentation
+
+- [Application guide](application/APPLICATION_GUIDE.md)
+- [Application architecture](application/ARCHITECTURE.md)
+- [Measurement comparison](measurements/final-comparison.md)
+- Each stage includes README, configuration examples, measurement records and test evidence.

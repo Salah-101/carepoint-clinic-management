@@ -101,3 +101,4 @@
 | Average | `Pending Execution` |
 | Units | steps, minutes, seconds |
 | Screenshot / evidence reference | `Pending Execution` |
+**21 December update:** Member 4 has provided local VirtualBox VM-side measurements. They supplement this report but cannot be summed with the separate VMware integration as a controlled combined footprint. See `m4-vm-measurements.md`.
